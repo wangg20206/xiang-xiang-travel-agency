@@ -1,67 +1,33 @@
-function currentTours(tours) {
-  return tours.filter(t => {
-    let link = t.link || "";
-    try { link = decodeURIComponent(link); } catch {}
-    return !/2026山陽\.html|2027深圳香港\.html/.test(link) &&
-      !/山[陽羊].*京都|深圳.*香港/.test(t.title || "");
-  });
-}
-
-function csvToArray(csvText) {
-  const lines = csvText.trim().split("\n");
-  if (lines.length < 2) return [];
-
-  const headers = lines[0]
-    .split(",")
-    .map(h => h.trim().replace(/^"|"$/g, ""));
-
-  return lines.slice(1).map(line => {
-    const values = line.match(/(".*?"|[^",\n]+|(?<=,)(?=,)|(?<=,)$)/g) || [];
-    const row = {};
-
-    headers.forEach((header, index) => {
-      row[header] = (values[index] || "").trim().replace(/^"|"$/g, "");
-    });
-
-    return row;
-  });
-}
-
-function renderTours(data) {
+document.addEventListener("DOMContentLoaded", async () => {
   const container = document.getElementById("tour-list");
   if (!container) return;
-
-  container.innerHTML = "";
-  document.getElementById("tour-pagination")?.remove();
-
-  const visibleTours = data
-    .filter(tour => String(tour.show).toUpperCase() === "TRUE")
-    .sort((a, b) => Number(a.sort_order || 999) - Number(b.sort_order || 999));
-
-  if (visibleTours.length === 0) {
-    container.innerHTML = "<p>目前沒有可顯示的行程。</p>";
-    return;
+  try {
+    const response = await fetch("自由行回顧.html");
+    if (!response.ok) throw new Error(response.status);
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    for (const source of page.querySelectorAll("article.news-card[data-href]")) {
+      const href = source.dataset.href;
+      const title = source.querySelector("h3")?.textContent.trim();
+      const image = source.querySelector("img");
+      if (!title || !image || !/^[^/:?#]+\.html$/.test(href)) continue;
+      if (/深圳|shenzhen/i.test(decodeURIComponent(href) + title)) continue;
+      const card = document.createElement("div");
+      card.className = "tour-card";
+      card.innerHTML = '<img class="tour-card-image"><div class="tour-card-body"><h3></h3><p class="tour-meta"></p><p class="tour-description"></p><a class="tour-link">查看回顧</a></div>';
+      card.querySelector("img").src = image.getAttribute("src");
+      card.querySelector("img").alt = image.alt || title;
+      card.querySelector("h3").textContent = title;
+      card.querySelector(".tour-meta").textContent = source.querySelector(".date")?.textContent || "";
+      card.querySelector(".tour-description").textContent = source.querySelector("p")?.textContent || "";
+      card.querySelector("a").href = href;
+      container.appendChild(card);
+    }
+    setupTourPagination(container);
+  } catch (error) {
+    console.error("載入自由行回顧失敗", error);
   }
-
-  visibleTours.forEach(tour => {
-    const card = document.createElement("div");
-    card.className = "tour-card";
-
-    card.innerHTML = `
-      <img src="${tour.image}" alt="${tour.title}" class="tour-card-image">
-      <div class="tour-card-body">
-        <h3>${tour.title}</h3>
-        <p class="tour-meta">${tour.days}｜${tour.price}</p>
-        <p class="tour-description">${tour.description}</p>
-        <a href="${tour.link}" class="tour-link">查看行程</a>
-      </div>
-    `;
-
-    container.appendChild(card);
-  });
-
-  setupTourPagination(container);
-}
+  if (!container.childElementCount) container.innerHTML = '<a href="自由行回顧.html">前往自由行回顧</a>';
+});
 
 function setupTourPagination(container) {
   const cards = [...container.querySelectorAll(".tour-card")];
@@ -111,19 +77,3 @@ function setupTourPagination(container) {
   }, { passive: true });
 }
 
-async function loadToursFromSheet() {
-  try {
-    const sheetUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdtSh_SFuCPFv3Yq3SuxoGzsFyNFv301WdLJjChgqXx1B7WKeNsYmX9RNClyRER-UaEPxoNDK5XHwA/pub?output=csv";
-    const response = await fetch(sheetUrl);
-    const csvText = await response.text();
-
-    const tours = csvToArray(csvText);
-    renderTours(currentTours(tours));
-  } catch (error) {
-    console.error("載入 Google Sheet 失敗：", error);
-
-    renderTours([]);
-  }
-}
-
-document.addEventListener("DOMContentLoaded", loadToursFromSheet);
