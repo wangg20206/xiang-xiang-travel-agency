@@ -1,3 +1,19 @@
+const familyTrip = {
+  show: "TRUE", sort_order: -1, link: "2027深圳香港.html",
+  title: "深圳 × 香港｜老街與維港", days: "五天四夜",
+  description: "東門逛街、華強北尋寶、甘坑吃客家菜，最後一天散步維港。",
+  image: "images/shenzhen.svg", price: "每人約 NT$14,182"
+};
+
+function currentTours(tours) {
+  return [familyTrip, ...tours.filter(t => {
+    let link = t.link || "";
+    try { link = decodeURIComponent(link); } catch {}
+    return !/2026山陽\.html|2027深圳香港\.html/.test(link) &&
+      !/山[陽羊].*京都|深圳.*香港/.test(t.title || "");
+  })];
+}
+
 function csvToArray(csvText) {
   const lines = csvText.trim().split("\n");
   if (lines.length < 2) return [];
@@ -109,17 +125,21 @@ async function loadToursFromSheet() {
     const csvText = await response.text();
 
     const tours = csvToArray(csvText);
-    renderTours(tours);
+    renderTours(currentTours(tours));
   } catch (error) {
     console.error("載入 Google Sheet 失敗：", error);
 
-    const container = document.getElementById("tour-list");
-    if (container) {
-      container.innerHTML = "<p>目前無法載入行程資料。</p>";
-    }
+    renderTours([familyTrip]);
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   loadToursFromSheet();
+  fetch("https://docs.google.com/spreadsheets/d/150JFfQ7vFmPC_0nuTFgEXr120LtJlx-FenbGfmw8pXg/export?format=csv&gid=1270127").then(r => r.text()).then(csv => {
+    const fields = Object.fromEntries(csvToArray(csv).map(row => [row.key, row.value]));
+    if (!/^每人約 NT\$[\d,]+$/.test(fields.price_text)) return;
+    familyTrip.price = fields.price_text;
+    const meta = document.querySelector('a[href="2027深圳香港.html"].tour-link')?.closest(".tour-card")?.querySelector(".tour-meta");
+    if (meta) meta.textContent = familyTrip.days + "｜" + familyTrip.price;
+  }).catch(() => {});
 });

@@ -1,3 +1,19 @@
+async function fetchTripSheet(url) {
+  const backup = typeof tripBackup === "undefined" ? null : tripBackup.get(url);
+  if (!backup) return fetch(url);
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const csv = (await response.text()).replace(/^\uFEFF/, "");
+    if (!response.ok || !csv.startsWith(backup.split("\n")[0]) || !csv.includes("\n")) {
+      throw new Error("Invalid trip data");
+    }
+    return new Response(csv);
+  } catch (error) {
+    console.warn("使用備份行程", error);
+    return new Response(backup);
+  }
+}
+
 function scrollToDay(dayId, clickedBtn = null) {
   document.querySelectorAll("#day-nav button").forEach(btn => btn.classList.remove("active"));
   if (clickedBtn) {
@@ -241,7 +257,7 @@ function renderHighlights(items) {
 }
 
 function loadPageContent() {
-  fetch(CONTENT_CSV_URL)
+  fetchTripSheet(CONTENT_CSV_URL)
     .then(res => res.text())
     .then(text => {
       const rows = parseCSV(text);
@@ -254,7 +270,7 @@ function loadPageContent() {
 }
 
 function loadHighlights() {
-  fetch(HIGHLIGHTS_CSV_URL)
+  fetchTripSheet(HIGHLIGHTS_CSV_URL)
     .then(res => res.text())
     .then(text => {
       const rows = parseCSV(text);
@@ -336,7 +352,7 @@ function renderSummaryItems(items) {
 }
 
 function loadSummaryItems() {
-  fetch(SUMMARY_ITEMS_CSV_URL)
+  fetchTripSheet(SUMMARY_ITEMS_CSV_URL)
     .then(res => res.text())
     .then(text => {
       const rows = parseCSV(text);
@@ -439,7 +455,7 @@ function loadDayDetails() {
     return Promise.resolve({});
   }
 
-  return fetch(DAY_DETAIL_CSV_URL)
+  return fetchTripSheet(DAY_DETAIL_CSV_URL)
     .then(res => res.text())
     .then(text => {
       const rows = parseCSV(text);
@@ -615,7 +631,7 @@ function setupSectionStickyNav() {
 
 function loadTripData() {
   Promise.all([
-    fetch(CSV_URL).then(res => res.text()),
+    fetchTripSheet(CSV_URL).then(res => res.text()),
     loadDayDetails()
   ])
     .then(([tripText, detailMap]) => {
