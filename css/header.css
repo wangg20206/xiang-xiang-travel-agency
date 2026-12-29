@@ -117,7 +117,7 @@ body {
   display: flex;
   align-items: center;
 
-  justify-content: flex-start;   /* ❗不要用 center */
+  margin-inline: auto; /* 空間足夠時置中，窄螢幕時從左側開始捲動 */
   padding: 12px 0;
 
   min-width: max-content;
